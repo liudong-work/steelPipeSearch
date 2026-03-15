@@ -1,0 +1,29 @@
+# Environment
+.env
+.env.local
+*.local
+
+# Python
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+
+# Database & Chroma
+chroma_db/
+*.db
+
+# Node / Frontend (frontend/ 下已有 .gitignore，这里做根目录补充)
+node_modules/
+dist/
+dist-ssr/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+*.log
