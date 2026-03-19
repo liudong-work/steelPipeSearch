@@ -20,8 +20,15 @@ def _load_single_file(filepath: Path) -> List[Document]:
         from langchain_community.document_loaders import Docx2txtLoader
         return Docx2txtLoader(str(filepath)).load()
     elif suffix in (".xlsx", ".xls"):
-        from langchain_community.document_loaders import UnstructuredExcelLoader
-        return UnstructuredExcelLoader(str(filepath)).load()
+        import openpyxl
+        wb = openpyxl.load_workbook(filepath, read_only=True, data_only=True)
+        parts = []
+        for sheet in wb.worksheets:
+            for row in sheet.iter_rows(values_only=True):
+                parts.append(" ".join(str(c) for c in row if c is not None))
+        wb.close()
+        text = "\n".join(parts)
+        return [Document(page_content=text, metadata=metadata)] if text.strip() else []
     elif suffix == ".txt":
         text = filepath.read_text(encoding="utf-8")
         return [Document(page_content=text, metadata=metadata)]
