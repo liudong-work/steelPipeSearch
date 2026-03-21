@@ -58,3 +58,39 @@ def stock_query(
         return table
     finally:
         db.close()
+
+
+def inventory_search(
+    product_name: str = "",
+    outer_diameter: float = 0,
+    wall_thickness: float = 0,
+    material: str = "",
+    manufacturer: str = "",
+    warehouse: str = "",
+    limit: int = 50,
+) -> list:
+    """查询库存并返回结构化列表，供前端勾选后生成报价单。"""
+    db = SessionLocal()
+    try:
+        q = db.query(Inventory)
+        if product_name:
+            q = q.filter(Inventory.product_name.contains(product_name))
+        if outer_diameter > 0:
+            q = q.filter(Inventory.outer_diameter == outer_diameter)
+        if wall_thickness > 0:
+            q = q.filter(Inventory.wall_thickness == wall_thickness)
+        if material:
+            q = q.filter(Inventory.material.contains(material))
+        if manufacturer:
+            q = q.filter(Inventory.manufacturer.contains(manufacturer))
+        if warehouse:
+            q = q.filter(Inventory.warehouse.contains(warehouse))
+        results = q.order_by(Inventory.stock_in_date.desc()).limit(limit).all()
+        out = []
+        for r in results:
+            d = r.to_dict()
+            d["id"] = r.id
+            out.append(d)
+        return out
+    finally:
+        db.close()

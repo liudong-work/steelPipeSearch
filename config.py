@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = "sk-your-api-key"
     LLM_BASE_URL: str = "https://api.deepseek.com/v1"
     LLM_MODEL: str = "deepseek-chat"
+    # 识图解析报价单时使用的模型（若支持视觉则可与 LLM_MODEL 相同；若主模型不识图，可填视觉模型名如 qwen-vl-max）
+    LLM_VISION_MODEL: str = ""
 
     EMBEDDING_API_KEY: str = ""
     EMBEDDING_BASE_URL: str = ""

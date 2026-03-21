@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { parseContentWithPriceTables } from '../utils/parsePriceTable'
+import SelectablePriceTable from './SelectablePriceTable'
 
 function TypingDots() {
   return (
@@ -10,8 +12,11 @@ function TypingDots() {
   )
 }
 
-function Message({ msg }) {
+function Message({ msg, onAddToQuotation }) {
   const isUser = msg.role === 'user'
+  const segments = !isUser && msg.content ? parseContentWithPriceTables(msg.content) : null
+  const hasPriceTable = segments?.some(s => s.type === 'priceTable')
+
   return (
     <div className={`msg-row ${isUser ? 'user' : 'bot'}`}>
       <div className="msg-inner">
@@ -24,19 +29,25 @@ function Message({ msg }) {
             <TypingDots />
           ) : isUser ? (
             <p>{msg.content}</p>
+          ) : hasPriceTable ? (
+            segments.map((seg, idx) =>
+              seg.type === 'md' ? (
+                seg.content ? (
+                  <ReactMarkdown key={idx} remarkPlugins={[remarkGfm]}>
+                    {seg.content}
+                  </ReactMarkdown>
+                ) : null
+              ) : (
+                <SelectablePriceTable
+                  key={idx}
+                  headers={seg.headers}
+                  rows={seg.rows}
+                  onAddToQuotation={onAddToQuotation}
+                />
+              )
+            )
           ) : (
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                table: ({ children }) => (
-                  <div className="table-wrapper">
-                    <table>{children}</table>
-                  </div>
-                ),
-              }}
-            >
-              {msg.content}
-            </ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
           )}
         </div>
       </div>
@@ -44,7 +55,7 @@ function Message({ msg }) {
   )
 }
 
-export default function MessageList({ messages, onQuickSend }) {
+export default function MessageList({ messages, onQuickSend, onAddToQuotation }) {
   const bottomRef = useRef(null)
 
   useEffect(() => {
@@ -83,7 +94,7 @@ export default function MessageList({ messages, onQuickSend }) {
   return (
     <div className="chat-messages">
       {messages.map((msg, i) => (
-        <Message key={i} msg={msg} />
+        <Message key={i} msg={msg} onAddToQuotation={onAddToQuotation} />
       ))}
       <div ref={bottomRef} />
     </div>

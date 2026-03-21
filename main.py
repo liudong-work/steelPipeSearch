@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import List
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
 from pydantic import BaseModel
@@ -15,6 +15,11 @@ from database.init_data import seed_data
 from agent.core import chat, get_agent
 from knowledge.loader import load_documents, split_documents
 from knowledge.vectorstore import add_documents, get_vectorstore
+from quotation.parser import parse_and_search
+from tools.stock_query import inventory_search
+from tools.price_query import price_query_first
+from database.connection import SessionLocal
+from database.models import Inventory
 
 STATIC_DIR = Path("static")
 
@@ -116,6 +121,98 @@ async def upload_document(files: List[UploadFile] = File(...)):
         "files": saved_files,
         "chunks": count,
     }
+
+
+# ── 报价单解析（图片/手写/文档 → 识别并查价）────────────────
+@app.post("/api/quotation/parse")
+async def api_quotation_parse(
+    text: str = Form(default=""),
+    image: UploadFile = File(default=None),
+):
+    """上传图片或粘贴文字，识别询价项并查价，返回可编辑的报价单行。"""
+    if not image and not (text and text.strip()):
+        raise HTTPException(status_code=400, detail="请上传图片或输入/粘贴文字内容")
+    image_bytes = None
+    mime = "image/jpeg"
+    if image and image.file:
+        image_bytes = await image.read()
+        mime = image.content_type or "image/jpeg"
+        if not mime.startswith("image/"):
+            mime = "image/jpeg"
+    try:
+        result = await parse_and_search(image_bytes=image_bytes, text=text.strip() or None, mime=mime)
+        return {"items": result["items"], "source": result["source"], "message": result.get("message")}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"解析失败: {e}")
+
+
+# ── 库存查询（结构化，供勾选后生成报价单）────────────────────
+@app.get("/api/inventory/search")
+async def api_inventory_search(
+    product_name: str = "",
+    material: str = "",
+    manufacturer: str = "",
+    warehouse: str = "",
+    outer_diameter: float = 0,
+    wall_thickness: float = 0,
+    limit: int = 50,
+):
+    """库存搜索，返回可勾选列表。"""
+    rows = inventory_search(
+        product_name=product_name or None,
+        material=material or None,
+        manufacturer=manufacturer or None,
+        warehouse=warehouse or None,
+        outer_diameter=outer_diameter or 0,
+        wall_thickness=wall_thickness or 0,
+        limit=min(limit, 100),
+    )
+    return {"items": rows}
+
+
+class QuotationFromInventoryRequest(BaseModel):
+    inventory_ids: List[int]
+
+
+@app.post("/api/quotation/from-inventory")
+async def api_quotation_from_inventory(req: QuotationFromInventoryRequest):
+    """根据选中的库存 id 列表，查价并生成报价单行。"""
+    if not req.inventory_ids:
+        return {"items": []}
+    db = SessionLocal()
+    try:
+        rows = db.query(Inventory).filter(Inventory.id.in_(req.inventory_ids)).all()
+    finally:
+        db.close()
+    items = []
+    for i, inv in enumerate(rows):
+        price_row = price_query_first(
+            product_name=inv.product_name or "",
+            outer_diameter=inv.outer_diameter or 0,
+            wall_thickness=inv.wall_thickness or 0,
+            material=inv.material or "",
+            manufacturer=inv.manufacturer or None,
+        )
+        unit_price = price_row.get("单价(元)") if price_row else None
+        spec = inv.specification or ""
+        # 数量：优先用重量(吨)，否则 数量(支)+支
+        if inv.weight is not None and inv.weight > 0:
+            qty_str = f"{inv.weight}吨"
+            qty_num = float(inv.weight)
+        else:
+            qty_num = float(inv.quantity or 0)
+            qty_str = f"{int(qty_num)}支"
+        items.append({
+            "key": f"inv_{inv.id}_{i}",
+            "品名": inv.product_name or "",
+            "规格型号": spec,
+            "材质": inv.material or "",
+            "数量": qty_str,
+            "数量_数值": qty_num,
+            "单价": unit_price,
+            "备注": (inv.remark or "").strip(),
+        })
+    return {"items": items}
 
 
 # ── 知识库状态 ────────────────────────────────────────────

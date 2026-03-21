@@ -55,3 +55,30 @@ def price_query(
         return table
     finally:
         db.close()
+
+
+def price_query_first(
+    product_name: str = "",
+    outer_diameter: float = 0,
+    wall_thickness: float = 0,
+    material: str = "",
+    manufacturer: str = "",
+) -> dict | None:
+    """查询一条最匹配的报价记录，供报价单解析使用。返回 dict 或 None。"""
+    db = SessionLocal()
+    try:
+        q = db.query(PriceQuote)
+        if product_name:
+            q = q.filter(PriceQuote.product_name.contains(product_name))
+        if outer_diameter > 0:
+            q = q.filter(PriceQuote.outer_diameter == outer_diameter)
+        if wall_thickness > 0:
+            q = q.filter(PriceQuote.wall_thickness == wall_thickness)
+        if material:
+            q = q.filter(PriceQuote.material.contains(material))
+        if manufacturer:
+            q = q.filter(PriceQuote.manufacturer.contains(manufacturer))
+        row = q.order_by(PriceQuote.quote_date.desc()).first()
+        return row.to_dict() if row else None
+    finally:
+        db.close()

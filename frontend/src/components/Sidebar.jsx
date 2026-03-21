@@ -1,6 +1,6 @@
 import React from 'react'
 
-export default function Sidebar({ conversations, activeId, onSelect, onNewChat, onUpload, open }) {
+export default function Sidebar({ conversations, activeId, onSelect, onNewChat, onUpload, onQuotation, onInventorySearch, open }) {
   return (
     <aside className={`sidebar${open ? ' open' : ''}`}>
       <div className="sidebar-header">
@@ -28,6 +28,14 @@ export default function Sidebar({ conversations, activeId, onSelect, onNewChat, 
       </div>
 
       <div className="sidebar-footer">
+        <button className="upload-btn-sidebar" onClick={onInventorySearch}>
+          <span>📦</span>
+          库存查询
+        </button>
+        <button className="upload-btn-sidebar" onClick={onQuotation}>
+          <span>🖼️</span>
+          识别报价单
+        </button>
         <button className="upload-btn-sidebar" onClick={onUpload}>
           <span>📄</span>
           上传知识文档
